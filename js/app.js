@@ -1,5 +1,5 @@
 // 入口：路由、渲染、事件分发、Service Worker
-import { TYPES, addDays, buildIndex, dueItems, fmtMD, nextDue, relText, isDate, parseEmails, parseHooks } from './core.js';
+import { APP_VERSION, TYPES, addDays, buildIndex, dueItems, fmtMD, nextDue, relText, isDate, parseEmails, parseHooks } from './core.js';
 import { state, actions, subscribe, today, index, find, isConnected, syncNow, scheduleSync, saveCfg, registerDevice } from './store.js';
 import { ui, icon, morph, closeSheet, closeAllSheets, refreshSheet, topSheet, actionSheet, confirmDialog, toast, runToastAction, setPath, getPath, readInput } from './ui.js';
 import { viewToday, viewCalendar, viewBatches, viewBatch, viewSettings, ruleText, shiftMonth, pushStatus } from './views.js';
@@ -270,6 +270,7 @@ const A = {
   away: () => F.openAway(),
   'install-guide': () => F.openInstallGuide(),
   'hooks-guide': () => F.openHooksGuide(),
+  'check-update': () => checkUpdate(),
   'export-json': () => F.exportJSON(),
   'export-csv': () => F.exportCSV(),
   'export-md': () => F.exportMD(),
@@ -448,8 +449,14 @@ document.addEventListener('input', (e) => {
   if (!el.matches('[data-bind]')) return;
   const sheet = topSheet();
   if (!sheet || !el.closest('.sheet')) return;
-  setPath(sheet.state, el.dataset.bind, readInput(el));
-  if (el.dataset.bind === 'name' && sheet.onChange) sheet.onChange(sheet.state, 'name', el.value);
+  const val = readInput(el);
+  setPath(sheet.state, el.dataset.bind, val);
+  if (!sheet.onChange) return;
+  const b = el.dataset.bind;
+  if (b === 'name') sheet.onChange(sheet.state, 'name', el.value);
+  else if ((b === 'offset' || b.endsWith('.offset') || b.endsWith('.every')) && el.value !== '') {
+    if (sheet.onChange(sheet.state, b, val)) refreshSheet(sheet);
+  }
 });
 document.addEventListener('change', (e) => {
   const el = e.target;
@@ -516,11 +523,57 @@ async function checkPush() {
 }
 
 let reloading = false;
+let waitingSW = null;
+const isLocalPreview = () => location.hostname === '127.0.0.1' || location.hostname === 'localhost';
+
+async function checkUpdate() {
+  if (isLocalPreview()) {
+    location.reload();
+    return;
+  }
+  if (!('serviceWorker' in navigator)) return toast(`当前版本 v${APP_VERSION}`);
+  const apply = (w) => {
+    reloading = true;
+    toast('正在更新…');
+    w.postMessage('skipWaiting');
+  };
+  if (waitingSW) return apply(waitingSW);
+  try {
+    const reg = swReg || (await navigator.serviceWorker.getRegistration());
+    if (!reg) return toast(`当前版本 v${APP_VERSION}`);
+    await reg.update();
+    if (reg.waiting) return apply(reg.waiting);
+    if (reg.installing) {
+      const w = reg.installing;
+      toast('正在下载新版本…');
+      w.addEventListener('statechange', () => {
+        if (w.state === 'installed' && navigator.serviceWorker.controller) apply(w);
+      });
+      return;
+    }
+    toast(`已是最新版本（v${APP_VERSION}）`);
+  } catch (e) {
+    toast('检查更新失败：' + (e.message || String(e)));
+  }
+}
+
 async function initSW() {
   if (!('serviceWorker' in navigator)) return;
+  if (isLocalPreview()) {
+    try {
+      for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+      if ('caches' in window) {
+        for (const k of await caches.keys()) if (k.startsWith('lab-planner-')) await caches.delete(k);
+      }
+    } catch {
+      /* 忽略 */
+    }
+    return;
+  }
   try {
     const reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
-    const offer = (w) =>
+    const offer = (w) => {
+      waitingSW = w;
       toast('有新版本可用', {
         actionLabel: '更新',
         action: () => {
@@ -529,6 +582,7 @@ async function initSW() {
         },
         ms: 20000,
       });
+    };
     if (reg.waiting && navigator.serviceWorker.controller) offer(reg.waiting);
     reg.addEventListener('updatefound', () => {
       const w = reg.installing;

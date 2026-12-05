@@ -479,7 +479,7 @@ export function viewSettings() {
     ${section('本机', [
       html`<label class="field"><span class="field-label">设备名称</span><span class="field-ctl"><input data-cfg="deviceName" value="${state.cfg.deviceName || ''}" placeholder="如 我的 iPhone"></span></label>`,
       navRow({ act: 'install-guide', ic: 'phone', title: '安装到主屏幕 / 桌面', sub: 'iPhone、安卓、Mac、Windows 的安装方法' }),
-      html`<div class="field"><span class="field-label">版本</span><span class="field-ctl muted">v${APP_VERSION}</span></div>`,
+      navRow({ act: 'check-update', title: '版本', sub: '点此检查或立即更新', value: `v${APP_VERSION}` }),
     ])}
     <input type="file" id="import-file" accept=".json,application/json" hidden>`;
 }

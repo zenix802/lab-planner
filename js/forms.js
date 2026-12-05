@@ -22,15 +22,23 @@ function autoName(st) {
   const sp = st.speciesId && find('species', st.speciesId);
   return `${sp && !sp.deleted ? sp.name : ''}${(TYPES[st.type] || TYPES.other).label} ${fmtMD(st.start)}`.trim();
 }
+const offsetPrefix = (type) => ({ seedling: '播种后', callus: '继代后', shoot: '继代后', rooting: '生根后', acclimation: '炼苗后', rhizobium: '接菌后', amf: '接菌后', ecm: '接菌后' }[type] || '开始后');
 function draftNext(t, start) {
   return t.kind === 'once' ? addDays(start, t.offset || 0) : maxDate(addDays(start, clampInt(t.every, 1)), today());
 }
 function makeDrafts(st) {
   const sp = st.speciesId && find('species', st.speciesId);
-  return templateTasks(st.type, sp).map((t) => ({ include: true, prep: '', gen0: 0, ...t, next: draftNext(t, st.start), nextTouched: false }));
+  return templateTasks(st.type, sp).map((t) => {
+    const next = draftNext(t, st.start);
+    const offset = t.kind === 'once' ? Math.max(0, Math.round(+t.offset) || 0) : Math.max(0, diffDays(st.start, next));
+    return { include: true, prep: '', gen0: 0, ...t, offset, next, nextTouched: false };
+  });
 }
 function recalc(st) {
-  for (const t of st.tasks || []) if (!t.nextTouched) t.next = draftNext(t, st.start);
+  for (const t of st.tasks || []) {
+    if (!t.nextTouched) t.next = draftNext(t, st.start);
+    else if (t.kind === 'once' && isDate(t.next)) t.offset = Math.max(0, diffDays(st.start, t.next));
+  }
 }
 
 export function openBatchForm({ id, preset = {} } = {}) {
@@ -85,13 +93,37 @@ function batchFormChange(st, path, value) {
   if (m) {
     const t = st.tasks[+m[1]];
     const k = m[2];
+    if (k === 'kind') {
+      if (value === 'once') {
+        if (isDate(t.next)) t.offset = Math.max(0, diffDays(st.start, t.next));
+        else {
+          t.offset = Math.max(0, Math.round(+t.offset) || 0);
+          t.next = draftNext(t, st.start);
+        }
+      } else {
+        if (!t.every || t.every < 1) t.every = 7;
+        if (!t.mode) t.mode = 'float';
+        if (!isDate(t.next)) t.next = draftNext(t, st.start);
+      }
+      return true;
+    }
+    if (k === 'offset') {
+      const off = clampInt(value, 0, 3650);
+      t.offset = off;
+      t.next = addDays(st.start, off);
+      t.nextTouched = false;
+      return true;
+    }
     if (k === 'every') {
       if (!t.nextTouched) t.next = draftNext(t, st.start);
       return true;
     }
     if (k === 'next') {
       t.nextTouched = true;
-      if (t.kind === 'once' && isDate(value)) t.offset = diffDays(st.start, value);
+      if (t.kind === 'once' && isDate(value)) {
+        t.offset = Math.max(0, diffDays(st.start, value));
+        return true;
+      }
       return false;
     }
     return k === 'lead' || k === 'include' || k === 'kind';
@@ -99,16 +131,20 @@ function batchFormChange(st, path, value) {
   return false;
 }
 
-function taskDraftRow(t, i) {
+function taskDraftRow(t, i, batchType) {
   const p = `tasks.${i}`;
+  const once = t.kind === 'once';
   return html`<div class="draft ${t.include ? '' : 'off'}">
     <label class="draft-chk"><input type="checkbox" data-bind="${p}.include"${attr('checked', t.include)} aria-label="包含这个任务"></label>
     <div class="grow">
       <input class="draft-name" data-bind="${p}.name" value="${t.name}" placeholder="任务名，如 浇水 / 取样" aria-label="任务名">
-      ${t.kind === 'once' ? '' : html`<div class="draft-line"><span class="dl">间隔</span><span>每</span>${stepper(p + '.every', t.every, { min: 1 })}<span>天</span></div>`}
-      <div class="draft-line"><span class="dl">${t.kind === 'once' ? '日期' : '下次'}</span><input type="date" data-bind="${p}.next" value="${t.next}" aria-label="${t.kind === 'once' ? '日期' : '下次日期'}"></div>
-      <div class="draft-line"><span class="dl">提前</span>${stepper(p + '.lead', t.lead, { min: 0, max: 30 })}<span>天提醒准备</span></div>
-      ${t.countGen ? html`<div class="draft-line"><span class="dl">代数</span><span>现在第</span>${stepper(p + '.gen0', t.gen0, { min: 0 })}<span>代</span></div>` : ''}
+      <div class="draft-line" data-key="kind"><span class="dl">提醒</span>${seg(p + '.kind', once ? 'once' : 'repeat', [['repeat', '连续重复'], ['once', '仅一次']])}</div>
+      ${once
+        ? html`<div class="draft-line" data-key="offset"><span class="dl">天数</span><span>${offsetPrefix(batchType)}</span>${stepper(p + '.offset', t.offset ?? 0, { min: 0, max: 3650 })}<span>天</span></div>`
+        : html`<div class="draft-line" data-key="every"><span class="dl">间隔</span><span>每</span>${stepper(p + '.every', t.every, { min: 1 })}<span>天</span></div>`}
+      <div class="draft-line" data-key="next"><span class="dl">${once ? '日期' : '下次'}</span><input type="date" data-bind="${p}.next" value="${t.next}" aria-label="${once ? '日期' : '下次日期'}"></div>
+      <div class="draft-line" data-key="lead"><span class="dl">提前</span>${stepper(p + '.lead', t.lead, { min: 0, max: 30 })}<span>天提醒准备</span></div>
+      ${!once && t.countGen ? html`<div class="draft-line" data-key="gen"><span class="dl">代数</span><span>现在第</span>${stepper(p + '.gen0', t.gen0, { min: 0 })}<span>代</span></div>` : ''}
       ${t.lead > 0 ? html`<input class="draft-prep" data-bind="${p}.prep" value="${t.prep || ''}" placeholder="要准备什么，如 配制并灭菌培养基">` : ''}
     </div>
   </div>`;
@@ -137,8 +173,8 @@ function renderBatchForm(st) {
     </div>
     ${st.mode === 'new'
       ? html`<div class="sec-title"><span>自动生成的任务</span><button type="button" class="sec-btn" data-act="bf-add-task">${icon('plus')}添加</button></div>
-        <div class="list form drafts">${st.tasks.length ? st.tasks.map(taskDraftRow) : html`<div class="empty-row">没有预设任务，点右上“添加”</div>`}</div>
-        <p class="foot-note">“下次”默认从${ty.startLabel}推算；如果这批已经在做了，把它改成真正的下一次日期即可。之后每次打勾，都从实际完成那天往后顺延。</p>`
+        <div class="list form drafts">${st.tasks.length ? st.tasks.map((t, i) => taskDraftRow(t, i, st.type)) : html`<div class="empty-row">没有预设任务，点右上“添加”</div>`}</div>
+        <p class="foot-note">每个任务都可切换“连续重复”或“仅一次”（打勾完成即结束）；重复任务的“下次”默认从${ty.startLabel}推算，之后每次打勾从实际完成日顺延。</p>`
       : html`<p class="foot-note">任务的间隔、提前提醒等，在批次页里点任务修改。</p>`}
   </div>`;
 }
@@ -182,8 +218,9 @@ export function setBatchType(st, type) {
 }
 
 export function addDraftTask(st) {
-  const t = { include: true, name: '', kind: 'repeat', every: 7, mode: 'float', lead: 0, prep: '' };
-  st.tasks.push({ ...t, next: draftNext(t, st.start), nextTouched: false });
+  const t = { include: true, name: '', kind: 'repeat', every: 7, offset: 7, mode: 'float', lead: 0, prep: '' };
+  const next = draftNext(t, st.start);
+  st.tasks.push({ ...t, offset: Math.max(0, diffDays(st.start, next)), next, nextTouched: false });
 }
 
 // ═════════════ 任务 ═════════════
@@ -196,15 +233,17 @@ export function openTaskForm({ id, batchId }) {
     if (!t) return;
     const b = idx.batches.get(t.batchId);
     const logs = idx.logsByTask.get(id) || [];
+    const n = nextDue(t, b, logs) || '';
     st = {
-      mode: 'edit', id, batchId: t.batchId, name: t.name, kind: t.kind || 'repeat', every: t.every || 7, sched: t.mode || 'float',
-      next: nextDue(t, b, logs) || '', lead: t.lead || 0, prep: t.prep || '', note: t.note || '', countGen: !!t.countGen, gen0: t.gen0 || 0,
+      mode: 'edit', id, batchId: t.batchId, batchStart: b.start, batchType: b.type, name: t.name, kind: t.kind || 'repeat', every: t.every || 7, sched: t.mode || 'float',
+      next: n, offset: n ? Math.max(0, diffDays(b.start, n)) : Math.max(0, Math.round(+t.offset) || 0), lead: t.lead || 0, prep: t.prep || '', note: t.note || '', countGen: !!t.countGen, gen0: t.gen0 || 0,
       paused: !!t.paused, hasLogs: logs.some((l) => l.kind === 'done' || l.kind === 'skip'),
     };
   } else {
     const b = idx.batches.get(batchId);
     if (!b) return;
-    st = { mode: 'new', batchId, name: '', kind: 'repeat', every: 7, sched: 'float', next: maxDate(today(), addDays(b.start, 7)), lead: 0, prep: '', note: '', countGen: false, gen0: 0, paused: false, hasLogs: false };
+    const next = maxDate(today(), addDays(b.start, 7));
+    st = { mode: 'new', batchId, batchStart: b.start, batchType: b.type, name: '', kind: 'repeat', every: 7, sched: 'float', next, offset: Math.max(0, diffDays(b.start, next)), lead: 0, prep: '', note: '', countGen: false, gen0: 0, paused: false, hasLogs: false };
   }
   st.hadOverride = !!(id && idx.tasks.get(id).override);
   st.nextTouched = false;
@@ -212,10 +251,31 @@ export function openTaskForm({ id, batchId }) {
 }
 
 /** 改了间隔/排法而没手动改日期时，实时显示新的“下次日期” */
-function taskFormChange(st, path) {
+function taskFormChange(st, path, value) {
+  if (path === 'offset') {
+    const off = clampInt(value, 0, 3650);
+    st.offset = off;
+    if (isDate(st.batchStart)) st.next = addDays(st.batchStart, off);
+    return true;
+  }
   if (path === 'next') {
     st.nextTouched = true;
+    if (st.kind === 'once' && isDate(st.next) && isDate(st.batchStart)) {
+      st.offset = Math.max(0, diffDays(st.batchStart, st.next));
+      return true;
+    }
     return false;
+  }
+  if (path === 'kind' && st.kind === 'once' && isDate(st.next) && isDate(st.batchStart)) {
+    st.offset = Math.max(0, diffDays(st.batchStart, st.next));
+  }
+  if (path === 'kind' && st.kind === 'repeat' && !st.next && st.mode === 'edit') {
+    const idx = index();
+    const cur = idx.tasks.get(st.id);
+    const b = idx.batches.get(st.batchId);
+    if (cur && b) st.next = nextDue({ ...cur, kind: 'repeat', every: clampInt(st.every, 1), mode: st.sched, override: null }, b, idx.logsByTask.get(st.id) || []) || today();
+    else st.next = today();
+    return true;
   }
   if ((path === 'every' || path === 'sched') && st.kind === 'repeat' && st.hasLogs && !st.nextTouched && !st.hadOverride) {
     const idx = index();
@@ -235,9 +295,10 @@ function renderTaskForm(st) {
     <div class="quick">${['浇水', '浇营养液', '继代', '生根观察', '炼苗', '移栽', '接菌', '接种', '取样', '拍照'].map((n) => html`<button type="button" class="chip-btn ${st.name === n ? 'on' : ''}" data-act="tf-name" data-v="${n}">${n}</button>`)}</div>
     <div class="list form">
       ${field('名称', html`<input data-bind="name" value="${st.name}" placeholder="如 浇水 / 继代 / 取样">`, { tag: 'label' })}
-      ${field('类型', seg('kind', st.kind, [['repeat', '周期性'], ['once', '单次']]))}
+      ${field('类型', seg('kind', st.kind, [['repeat', '连续重复'], ['once', '仅一次']]))}
       ${rep ? field('间隔', html`<span class="inline">每 ${stepper('every', st.every, { min: 1 })} 天</span>`) : ''}
       ${rep ? field('排法', seg('sched', st.sched, [['float', '按实际完成顺延'], ['fixed', '固定节奏']]), { hint: st.sched === 'fixed' ? '如“每周一浇营养液”：早做晚做，后面的计划日都不变' : '晚做一天，下一次也往后推一天（浇水、继代一般用这个）' }) : ''}
+      ${!rep && !done ? field('多少天后', html`<span class="inline">${offsetPrefix(st.batchType)} ${stepper('offset', st.offset ?? 0, { min: 0, max: 3650 })} 天</span>`) : ''}
       ${done ? '' : field(rep ? '下次日期' : '日期', html`<input type="date" data-bind="next" value="${st.next}">`, { tag: 'label', hint: rep && st.hasLogs ? '只改这一次，之后照常按间隔顺延' : '' })}
       ${field('提前提醒', html`<span class="inline">${stepper('lead', st.lead, { min: 0, max: 30 })} 天</span>`, { hint: '到期前几天的早间推送会提醒你准备（配培养基、配营养液等）' })}
       ${st.lead > 0 ? field('要准备', html`<input data-bind="prep" value="${st.prep}" placeholder="如 配制并灭菌培养基">`, { tag: 'label' }) : ''}

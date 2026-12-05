@@ -1488,6 +1488,14 @@ b.now {
   color: var(--text-3);
   font-size: 13px;
 }
+.draft-line .seg {
+  width: auto;
+}
+.draft-line .seg button {
+  flex: none;
+  padding: 4px 10px;
+  font-size: 13px;
+}
 .btn.add-batch {
   margin-top: 22px;
 }
