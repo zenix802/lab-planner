@@ -135,7 +135,7 @@ function welcome() {
   return html`<div class="card welcome">
     <div class="welcome-title">🌱 开始使用</div>
     <ol>
-      <li><b>新建批次</b>：实生苗、愈伤扩繁、组培苗扩繁、生根，自动排好浇水、营养液、继代、生根观察的日期。</li>
+      <li><b>新建批次</b>：实生苗、愈伤与组培扩繁/生根/炼苗、各类接菌实验，自动排好浇水、营养液、继代与观察取样日期。</li>
       <li><b>做完点 ◯</b>：自动记一笔，并按实际完成日算出下一次。</li>
       <li><b>连接 GitHub 私有仓库</b>：多台设备同步，每天早晚主动推送提醒。</li>
     </ol>
@@ -253,7 +253,7 @@ function calMonth(d, idx, td) {
       </div>
       <div class="cal-week">${['一', '二', '三', '四', '五', '六', '日'].map((w, i) => html`<span class="${i > 4 ? 'we' : ''}">${w}</span>`)}</div>
       <div class="cal-grid">${cells}</div>
-      <div class="cal-legend">${TYPE_ORDER.slice(0, 4).map((k) => html`<span><i class="dot" style="--c:${TYPES[k].color}"></i>${TYPES[k].label}</span>`)}<span><i class="dot done"></i>已完成</span><span><i class="sw away"></i>不在实验室</span></div>
+      <div class="cal-legend">${TYPE_ORDER.filter((k) => k !== 'other').map((k) => html`<span><i class="dot" style="--c:${TYPES[k].color}"></i>${TYPES[k].label}</span>`)}<span><i class="dot done"></i>已完成</span><span><i class="sw away"></i>不在实验室</span></div>
     </div>
     ${dayPanel(d, idx, td, ui.calSel)}`;
 }
@@ -396,7 +396,7 @@ export function viewBatch(id) {
     ${section('任务', tasks.length ? tasks.map((t) => taskRow(t, b, idx, td)) : html`<div class="empty-row">还没有任务</div>`, html`<button class="sec-btn" data-act="new-task" data-id="${b.id}">${icon('plus')}添加</button>`)}
     ${section(`记录 · ${logs.length}`, logs.length ? logRows : html`<div class="empty-row">还没有记录</div>`, html`<button class="sec-btn" data-act="new-note" data-id="${b.id}">${icon('plus')}记一笔</button>`)}
     <div class="actions">
-      <button class="btn ghost" data-act="derive-batch" data-id="${b.id}">${icon('branch')}${b.type === 'shoot' ? '转生根：新建生根批次' : '派生新批次'}</button>
+      <button class="btn ghost" data-act="derive-batch" data-id="${b.id}">${icon('branch')}${b.type === 'shoot' ? '转生根：新建生根批次' : b.type === 'rooting' ? '转炼苗：新建炼苗批次' : '派生新批次'}</button>
       ${b.status === 'done'
         ? html`<button class="btn ghost" data-act="reopen-batch" data-id="${b.id}">恢复为进行中</button>`
         : html`<button class="btn ghost" data-act="end-batch" data-id="${b.id}">结束这个批次</button>`}

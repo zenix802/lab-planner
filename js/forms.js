@@ -1,7 +1,7 @@
 // 各种弹层表单
 import { html, attr } from './html.js';
 import {
-  TYPES, TYPE_ORDER, addDays, buildIndex, diffDays, fmtCN, fmtMD, isDate, makeCompletion, maxDate, nextDue, relText,
+  DEFAULT_LOCATIONS, TYPES, TYPE_ORDER, addDays, buildIndex, diffDays, fmtCN, fmtMD, isDate, makeCompletion, maxDate, nextDue, relText,
   serialize, templateTasks, weekCN, weekday,
 } from './core.js';
 import {
@@ -20,7 +20,7 @@ const clampInt = (v, min, max = 9999) => Math.min(max, Math.max(min, Math.round(
 
 function autoName(st) {
   const sp = st.speciesId && find('species', st.speciesId);
-  return `${sp && !sp.deleted ? sp.name : ''}${TYPES[st.type].label} ${fmtMD(st.start)}`.trim();
+  return `${sp && !sp.deleted ? sp.name : ''}${(TYPES[st.type] || TYPES.other).label} ${fmtMD(st.start)}`.trim();
 }
 function draftNext(t, start) {
   return t.kind === 'once' ? addDays(start, t.offset || 0) : maxDate(addDays(start, clampInt(t.every, 1)), today());
@@ -37,9 +37,10 @@ export function openBatchForm({ id, preset = {} } = {}) {
   if (id) {
     const b = find('batches', id);
     if (!b) return;
+    const ty = TYPES[b.type] || TYPES.other;
     return openSheet({
       kind: 'form',
-      state: { mode: 'edit', id, type: b.type, name: b.name, nameTouched: true, speciesId: b.speciesId || '', start: b.start, qty: b.qty ?? '', unit: b.unit || TYPES[b.type].units[0], location: b.location || '', medium: b.medium || '', note: b.note || '' },
+      state: { mode: 'edit', id, type: b.type, name: b.name, nameTouched: true, speciesId: b.speciesId || '', start: b.start, qty: b.qty ?? '', unit: b.unit || ty.units[0], location: b.location || '', medium: b.medium || '', note: b.note || '' },
       render: renderBatchForm,
       onChange: batchFormChange,
     });
@@ -72,13 +73,14 @@ function batchFormChange(st, path, value) {
     if (st.mode === 'new' && sp) {
       for (const t of st.tasks) {
         if (t.name === '浇水') t.every = sp.water;
-        if (t.name === '浇营养液') t.every = sp.feed;
+        if (t.name.includes('营养液')) t.every = sp.feed;
       }
       recalc(st);
     }
     if (!st.nameTouched) st.name = autoName(st);
     return true;
   }
+  if (path === 'location') return true;
   const m = /^tasks\.(\d+)\.(\w+)$/.exec(path);
   if (m) {
     const t = st.tasks[+m[1]];
@@ -113,7 +115,7 @@ function taskDraftRow(t, i) {
 }
 
 function renderBatchForm(st) {
-  const ty = TYPES[st.type];
+  const ty = TYPES[st.type] || TYPES.other;
   const sp = activeSpecies();
   const isTC = ['callus', 'shoot', 'rooting'].includes(st.type);
   const units = [...new Set([...ty.units, st.unit].filter(Boolean))];
@@ -128,9 +130,10 @@ function renderBatchForm(st) {
       ${field('物种', selectCtl('speciesId', st.speciesId, [['', '不指定'], ...sp.map((s) => [s.id, s.name])]))}
       ${field(ty.startLabel, html`<input type="date" data-bind="start" value="${st.start}">`, { tag: 'label', hint: future ? `这是未来日期：会作为“计划${ty.startVerb}”出现在待办和日历里` : '' })}
       ${field('数量', html`<input type="number" inputmode="numeric" class="short" data-bind="qty" value="${st.qty}" placeholder="选填">${selectCtl('unit', st.unit, units.map((u) => [u, u]))}`)}
-      ${field('位置', html`<input data-bind="location" value="${st.location}" placeholder="如 温室 2 / 组培间 B 架">`, { tag: 'label' })}
+      ${field('位置', html`<input data-bind="location" value="${st.location}" placeholder="选填，如 组培间 B 架">`, { tag: 'label' })}
+      <div class="field-chips" aria-label="常用位置">${DEFAULT_LOCATIONS.map((loc) => html`<button type="button" class="loc-chip ${String(st.location || '').trim().startsWith(loc) ? 'on' : ''}" data-act="bf-loc" data-v="${loc}">${loc}</button>`)}</div>
       ${isTC || st.medium ? field('培养基', html`<input data-bind="medium" value="${st.medium}" placeholder="如 MS + 2 mg/L 2,4-D">`, { tag: 'label' }) : ''}
-      ${field('备注', html`<textarea data-bind="note" rows="2" placeholder="选填，如 基因型 / 载体 / 独立株系编号">${st.note}</textarea>`, { tag: 'label', cls: 'stack' })}
+      ${field('备注', html`<textarea data-bind="note" rows="2" placeholder="选填，如 基因型 / 载体 / 菌株 / 独立株系编号">${st.note}</textarea>`, { tag: 'label', cls: 'stack' })}
     </div>
     ${st.mode === 'new'
       ? html`<div class="sec-title"><span>自动生成的任务</span><button type="button" class="sec-btn" data-act="bf-add-task">${icon('plus')}添加</button></div>
@@ -229,7 +232,7 @@ function renderTaskForm(st) {
   const done = st.mode === 'edit' && !st.next;
   return html`${sheetHead(st.mode === 'new' ? '添加任务' : '编辑任务', { right: '保存', rightAct: 'tf-save' })}
   <div class="sheet-body">
-    <div class="quick">${['浇水', '浇营养液', '继代', '生根观察', '炼苗', '移栽', '接种', '取样', '拍照'].map((n) => html`<button type="button" class="chip-btn ${st.name === n ? 'on' : ''}" data-act="tf-name" data-v="${n}">${n}</button>`)}</div>
+    <div class="quick">${['浇水', '浇营养液', '继代', '生根观察', '炼苗', '移栽', '接菌', '接种', '取样', '拍照'].map((n) => html`<button type="button" class="chip-btn ${st.name === n ? 'on' : ''}" data-act="tf-name" data-v="${n}">${n}</button>`)}</div>
     <div class="list form">
       ${field('名称', html`<input data-bind="name" value="${st.name}" placeholder="如 浇水 / 继代 / 取样">`, { tag: 'label' })}
       ${field('类型', seg('kind', st.kind, [['repeat', '周期性'], ['once', '单次']]))}
@@ -378,7 +381,7 @@ export function openSpeciesList() {
           ${activeSpecies().map((s) => navRow({ act: 'sp-edit', id: s.id, title: s.name, sub: s.latin || '', value: `浇水 ${s.water} 天 · 营养液 ${s.feed} 天` }))}
           <button type="button" class="row add" data-act="sp-new">${icon('plus')}<span>添加物种</span></button>
         </div>
-        <p class="foot-note">新建实生苗批次时按这里预填浇水、营养液间隔（默认值只是起点，按你的盆大小、基质、温室条件改）。已建的批次在批次页里单独改。</p>
+        <p class="foot-note">新建实生苗或接菌批次时按这里预填浇水、营养液间隔（默认值只是起点，按你的盆大小、基质和培养条件改）。已建的批次在批次页里单独改。</p>
       </div>`,
   });
 }

@@ -47,8 +47,12 @@ const P = {
   info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8h.01"/>',
   pause: '<path d="M9 6v12M15 6v12"/>',
   branch: '<circle cx="7" cy="5.5" r="2"/><circle cx="7" cy="18.5" r="2"/><circle cx="17" cy="9" r="2"/><path d="M7 7.5v9M17 11c0 3-3.5 3.5-8.3 5.8"/>',
+  pot: '<path d="M12 13V7.5"/><path d="M12 10.5c0-2.8 1.9-4.5 5-4.5 0 2.8-1.9 4.5-5 4.5z"/><path d="M12 9.5C12 7.2 10.3 5.5 7.5 5.5c0 2.5 1.7 4 4.5 4z"/><path d="M6.5 13h11l-1.3 7.2a1 1 0 0 1-1 .8H8.8a1 1 0 0 1-1-.8z"/>',
+  nodule: '<path d="M12 3.5v17M12 8.5c-1.8.5-3.2 1.5-4.2 3M12 10.5c1.8.5 3.2 1.5 4.2 3M12 14.5c-1.4.4-2.4 1.1-3.1 2.1"/><circle cx="6.5" cy="12.8" r="2"/><circle cx="17.5" cy="14.8" r="2"/><circle cx="8" cy="18" r="1.8"/>',
+  arbuscule: '<path d="M12 20.5V12M12 12 7.5 8.5M12 12l4.5-3.5M7.5 8.5 5 6M7.5 8.5 8.5 5M16.5 8.5 19 6M16.5 8.5 15.5 5M12 15.5 7.2 17.5"/><circle cx="5.6" cy="18.2" r="1.8"/>',
+  mushroom: '<path d="M4.5 13c0-4.4 3.4-8 7.5-8s7.5 3.6 7.5 8z"/><path d="M9.5 13v5a2.5 2.5 0 0 0 5 0v-5"/><path d="M9.2 19.5 6 21M14.8 19.5 18 21"/>',
 };
-export const TYPE_ICON = { seedling: 'sprout', callus: 'cells', shoot: 'flask2', rooting: 'roots', other: 'dot' };
+export const TYPE_ICON = { seedling: 'sprout', callus: 'cells', shoot: 'flask2', rooting: 'roots', acclimation: 'pot', rhizobium: 'nodule', amf: 'arbuscule', ecm: 'mushroom', other: 'dot' };
 
 export const icon = (name, cls = '') => raw(`<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[name] || ''}</svg>`);
 

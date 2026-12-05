@@ -250,7 +250,7 @@ code {
 .list > * {
   position: relative;
 }
-.list > * + *:not(.field-hint)::before {
+.list > * + *:not(.field-hint):not(.field-chips)::before {
   content: '';
   position: absolute;
   top: 0;
@@ -1301,6 +1301,26 @@ b.now {
   font-size: 12.5px;
   color: var(--text-2);
 }
+.field-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 14px 10px 16px;
+  margin-top: -2px;
+}
+.loc-chip {
+  padding: 4px 10px;
+  border-radius: 14px;
+  background: var(--fill);
+  font-size: 13px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.loc-chip.on {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
 .inline {
   display: inline-flex;
   align-items: center;
@@ -1388,8 +1408,8 @@ b.now {
 
 .type-grid {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 6px;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
   margin-bottom: 14px;
 }
 .type-tile {
@@ -1397,11 +1417,12 @@ b.now {
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  padding: 10px 2px 8px;
+  padding: 10px 6px 8px;
   border: 1.5px solid transparent;
   border-radius: 12px;
   background: var(--sheet-cell);
   font-size: 12px;
+  line-height: 1.25;
   text-align: center;
   color: var(--text-2);
 }

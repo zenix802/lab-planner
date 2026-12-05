@@ -33,6 +33,10 @@ const TYPE_ALIAS = {
   愈伤扩繁: 'callus', 愈伤: 'callus', 愈伤组织: 'callus',
   组培苗扩繁: 'shoot', 扩繁: 'shoot', 组培苗: 'shoot', 丛生芽: 'shoot',
   组培苗生根: 'rooting', 生根: 'rooting',
+  组培苗炼苗: 'acclimation', 炼苗: 'acclimation', 驯化: 'acclimation',
+  根瘤菌接菌: 'rhizobium', 根瘤菌: 'rhizobium', 根瘤接菌: 'rhizobium',
+  丛枝菌根接菌: 'amf', 丛枝菌根: 'amf', amf: 'amf', am接菌: 'amf',
+  外生菌根接菌: 'ecm', 外生菌根: 'ecm', ecm: 'ecm', em接菌: 'ecm',
   其他: 'other', 其它: 'other',
 };
 for (const k of TYPE_ORDER) TYPE_ALIAS[k] = k;
@@ -256,7 +260,8 @@ export function planImport(rows, { today, species = [], batches = [] }) {
       continue;
     }
     const fields = Object.fromEntries(BATCH_FIELDS.map((k) => [k, pick(k)]));
-    const type = TYPE_ALIAS[fields.type.replace(/\s/g, '')];
+    const rawType = fields.type.replace(/\s/g, '');
+    const type = TYPE_ALIAS[rawType] || TYPE_ALIAS[rawType.toLowerCase()];
     if (!type) {
       errors.push(`${at}：类型「${fields.type || '空'}」不对，只能填 ${TYPE_ORDER.map((k) => TYPES[k].label).join(' / ')}`);
       continue;

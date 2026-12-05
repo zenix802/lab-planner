@@ -1,6 +1,6 @@
 // 状态、持久化、业务操作、与 GitHub 私有仓库同步
 import {
-  DATA_PATH, DEFAULT_SETTINGS, ENGINE_VERSION, buildIndex, canonical, cronFor, engineStamp, makeCompletion, mergeData,
+  DATA_PATH, DEFAULT_SETTINGS, ENGINE_VERSION, TYPES, buildIndex, canonical, cronFor, engineStamp, makeCompletion, mergeData,
   nextDue, normalizeData, parseData, serialize, todayIn, uid,
 } from './core.js';
 import { GitHub, errText } from './github.js';
@@ -96,7 +96,7 @@ export const actions = {
     const t = Date.now();
     const b = upsert('batches', { ...batch, id: uid(), status: 'active', createdAt: t });
     tasks.forEach((tk, i) => upsert('tasks', { ...tk, id: uid(), batchId: b.id, order: i, createdAt: t + i }));
-    const verb = { seedling: '播种', rooting: '转入生根培养基' }[b.type];
+    const verb = ['seedling', 'rooting', 'acclimation', 'rhizobium', 'amf', 'ecm'].includes(b.type) ? (TYPES[b.type] && TYPES[b.type].startVerb) : '';
     if (!b.planned && verb) {
       upsert('logs', { id: uid(), batchId: b.id, taskId: null, kind: 'note', date: b.start, title: verb, createdAt: t, device: state.cfg.deviceName });
     }
@@ -118,7 +118,7 @@ export const actions = {
   startPlanned(id, date) {
     const b = find('batches', id);
     if (!b) return;
-    const verb = { seedling: '播种', rooting: '转入生根培养基' }[b.type] || '开始';
+    const verb = (TYPES[b.type] && TYPES[b.type].startVerb) || '开始';
     upsert('batches', { ...b, planned: false, start: date || b.start });
     upsert('logs', { id: uid(), batchId: id, taskId: null, kind: 'note', date: date || b.start, title: verb, createdAt: Date.now(), device: state.cfg.deviceName });
     commit();

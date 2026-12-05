@@ -171,7 +171,7 @@ function openItemMenu(key) {
 function deriveBatch(id) {
   const b = find('batches', id);
   if (!b) return;
-  const type = { shoot: 'rooting', callus: 'callus', seedling: 'seedling', rooting: 'other', other: 'other' }[b.type] || 'other';
+  const type = { shoot: 'rooting', rooting: 'acclimation', callus: 'callus', seedling: 'seedling', acclimation: 'acclimation', rhizobium: 'rhizobium', amf: 'amf', ecm: 'ecm', other: 'other' }[b.type] || 'other';
   F.openBatchForm({ preset: { type, speciesId: b.speciesId || '', parentId: b.id, location: b.location || '', name: `${b.name} → ${TYPES[type].label}` } });
 }
 
@@ -316,6 +316,16 @@ const A = {
   'bf-type': (el) => {
     F.setBatchType(topSheet().state, el.dataset.v);
     refreshSheet();
+  },
+  'bf-loc': (el) => {
+    const sheet = topSheet();
+    if (!sheet) return;
+    const v = el.dataset.v || '';
+    const cur = String(sheet.state.location || '').trim();
+    sheet.state.location = cur === v ? '' : v;
+    const input = sheet.body.querySelector('[data-bind="location"]');
+    if (input) input.value = sheet.state.location;
+    refreshSheet(sheet);
   },
   'bf-add-task': () => {
     F.addDraftTask(topSheet().state);

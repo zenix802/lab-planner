@@ -2,8 +2,8 @@
 // 浏览器（应用本身）和 GitHub Action（定时提醒脚本）共用这一份代码，不依赖任何第三方库。
 // 所有日期都用 'YYYY-MM-DD' 字符串表示，按设置里的时区（默认 Asia/Shanghai）计算“今天”。
 
-export const APP_VERSION = '1.3.0';
-export const ENGINE_VERSION = '3';
+export const APP_VERSION = '1.4.1';
+export const ENGINE_VERSION = '4';
 export const SCHEMA = 1;
 export const DATA_PATH = 'data/planner.json';
 export const COLLECTIONS = ['species', 'batches', 'tasks', 'logs', 'away'];
@@ -15,9 +15,14 @@ export const TYPES = {
   callus: { label: '愈伤扩繁', color: '#D9822B', startLabel: '最近一次继代日期', startVerb: '继代', ageLabel: '本代', units: ['皿', '瓶', '块', '个事件'] },
   shoot: { label: '组培苗扩繁', color: '#2F7FD8', startLabel: '最近一次继代日期', startVerb: '接种', ageLabel: '本代', units: ['瓶', '皿', '株'] },
   rooting: { label: '组培苗生根', color: '#8E5BD6', startLabel: '转入生根培养基日期', startVerb: '转入生根培养基', ageLabel: '生根培养', units: ['瓶', '株'] },
+  acclimation: { label: '组培苗炼苗', color: '#14968A', startLabel: '炼苗日期', startVerb: '炼苗', ageLabel: '炼苗后', units: ['株', '穴盘', '盆', '盒'] },
+  rhizobium: { label: '根瘤菌接菌', color: '#D6457A', startLabel: '接菌日期', startVerb: '接菌', ageLabel: '接菌后', units: ['盆', '株', '穴盘', '管'] },
+  amf: { label: '丛枝菌根接菌', color: '#C99200', startLabel: '接菌日期', startVerb: '接菌', ageLabel: '接菌后', units: ['盆', '株', '穴盘'] },
+  ecm: { label: '外生菌根接菌', color: '#9B5B38', startLabel: '接菌日期', startVerb: '接菌', ageLabel: '接菌后', units: ['盆', '株', '皿', '盒'] },
   other: { label: '其他', color: '#7C8591', startLabel: '开始日期', startVerb: '开始', ageLabel: '开始后', units: ['个', '份', '盆', '瓶'] },
 };
-export const TYPE_ORDER = ['seedling', 'callus', 'shoot', 'rooting', 'other'];
+export const TYPE_ORDER = ['seedling', 'callus', 'shoot', 'rooting', 'acclimation', 'rhizobium', 'amf', 'ecm', 'other'];
+export const DEFAULT_LOCATIONS = ['果树研究所', '组培间', '人工气候室', '表型观察室'];
 
 // 预置物种：固定 id + updatedAt 0，保证多台设备首次打开时不会生成重复物种；用户任何修改都会覆盖它们。
 export const DEFAULT_SPECIES = [
@@ -25,7 +30,13 @@ export const DEFAULT_SPECIES = [
   { id: 'sp-msat', name: '苜蓿', latin: 'Medicago sativa', water: 3, feed: 7, updatedAt: 0 },
   { id: 'sp-cmol', name: '板栗', latin: 'Castanea mollissima', water: 3, feed: 14, updatedAt: 0 },
   { id: 'sp-cseg', name: '茅栗', latin: 'Castanea seguinii', water: 3, feed: 14, updatedAt: 0 },
+  { id: 'sp-atha', name: '拟南芥', latin: 'Arabidopsis thaliana', water: 2, feed: 7, updatedAt: 0 },
+  { id: 'sp-gmax', name: '大豆', latin: 'Glycine max', water: 3, feed: 7, updatedAt: 0 },
+  { id: 'sp-ccaj', name: '木豆', latin: 'Cajanus cajan', water: 3, feed: 7, updatedAt: 0 },
+  { id: 'sp-cole', name: '油茶', latin: 'Camellia oleifera', water: 3, feed: 14, updatedAt: 0 },
+  { id: 'sp-mdom', name: '苹果', latin: 'Malus domestica', water: 3, feed: 14, updatedAt: 0 },
 ];
+const DEFAULT_SPECIES_IDS = new Set(DEFAULT_SPECIES.map((s) => s.id));
 
 export const DEFAULT_SETTINGS = {
   tz: 'Asia/Shanghai',
@@ -94,6 +105,30 @@ export function templateTasks(type, species) {
         { name: '生根观察', kind: 'once', offset: 14, lead: 0 },
         { name: '出瓶炼苗', kind: 'once', offset: 28, lead: 1, prep: '准备炼苗基质和穴盘' },
         { name: '移栽', kind: 'once', offset: 35, lead: 1, prep: '准备营养土和花盆' },
+      ];
+    case 'acclimation':
+      return [
+        { name: '浇水 / 喷雾保湿', kind: 'repeat', every: 2, mode: 'float', lead: 0 },
+        { name: '逐步揭盖降湿', kind: 'once', offset: 7, lead: 0 },
+        { name: '成活统计与移栽', kind: 'once', offset: 14, lead: 1, prep: '准备营养土和花盆' },
+      ];
+    case 'rhizobium':
+      return [
+        { name: '浇水', kind: 'repeat', every: (species && species.water) || 3, mode: 'float', lead: 0 },
+        { name: '浇低氮营养液', kind: 'repeat', every: (species && species.feed) || 7, mode: 'float', lead: 0 },
+        { name: '结瘤观察 / 取样', kind: 'once', offset: 21, lead: 1, prep: '准备取样管、标签与记录表' },
+      ];
+    case 'amf':
+      return [
+        { name: '浇水', kind: 'repeat', every: (species && species.water) || 3, mode: 'float', lead: 0 },
+        { name: '浇低磷营养液', kind: 'repeat', every: (species && species.feed) || 7, mode: 'float', lead: 0 },
+        { name: '菌根侵染观察 / 取样', kind: 'once', offset: 28, lead: 1, prep: '准备染色试剂、取样管与标签' },
+      ];
+    case 'ecm':
+      return [
+        { name: '浇水', kind: 'repeat', every: (species && species.water) || 3, mode: 'float', lead: 0 },
+        { name: '浇营养液', kind: 'repeat', every: (species && species.feed) || 14, mode: 'float', lead: 0 },
+        { name: '外生菌根观察 / 取样', kind: 'once', offset: 30, lead: 1, prep: '准备体视镜、取样管与标签' },
       ];
     default:
       return [];
@@ -206,7 +241,15 @@ export function normalizeData(d) {
   d = d && typeof d === 'object' ? d : {};
   const out = { schema: SCHEMA, settings: { ...DEFAULT_SETTINGS, ...(d.settings || {}) } };
   for (const c of COLLECTIONS) out[c] = Array.isArray(d[c]) ? d[c].filter((x) => x && typeof x === 'object' && x.id) : [];
-  if (!Array.isArray(d.species)) out.species = DEFAULT_SPECIES.map((s) => ({ ...s }));
+  if (!Array.isArray(d.species)) {
+    out.species = DEFAULT_SPECIES.map((s) => ({ ...s }));
+  } else {
+    const ids = new Set(out.species.map((s) => s.id));
+    const activeNames = new Set(out.species.filter((s) => !s.deleted && s.name).map((s) => String(s.name).trim().toLowerCase()));
+    for (const s of DEFAULT_SPECIES) {
+      if (!ids.has(s.id) && !activeNames.has(s.name.toLowerCase())) out.species.push({ ...s });
+    }
+  }
   return out;
 }
 
@@ -268,6 +311,15 @@ export function mergeData(a, b) {
     for (const y of B[c]) m.set(y.id, newer(m.get(y.id), y));
     out[c] = [...m.values()];
   }
+  const usedSp = new Set(out.batches.filter((x) => !x.deleted && x.speciesId).map((x) => x.speciesId));
+  const customNames = new Set(
+    out.species
+      .filter((s) => !s.deleted && s.name && (s.updatedAt || 0) > 0)
+      .map((s) => String(s.name).trim().toLowerCase()),
+  );
+  out.species = out.species.filter(
+    (s) => !(DEFAULT_SPECIES_IDS.has(s.id) && !s.deleted && !(s.updatedAt > 0) && !usedSp.has(s.id) && customNames.has(String(s.name || '').trim().toLowerCase())),
+  );
   return canonical(out);
 }
 
